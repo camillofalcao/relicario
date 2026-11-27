@@ -44,6 +44,8 @@ export function instructions({ mode, x, label }) {
   };
 }
 
+export const FILES_NOTICE = 'Contém arquivos: para baixá-los, use o Relicário 1.1 ou posterior.';
+
 export const SPEC_TITLE = 'Relicário v1 — como decifrar sem o programa (para programadores)';
 
 export const SPEC_LINES = [
@@ -62,7 +64,8 @@ export const SPEC_LINES = [
     'Se c ≠ check, a senha está errada. segredo = mascarado XOR pad.',
   'Simples: chave = segredo. 2-de-3 (Shamir em GF(2^8), 0x11B), byte a byte com duas partes (xi, yi), (xj, yj): ' +
     'chave = (yi·xj ⊕ yj·xi) / (xi ⊕ xj).',
-  'Bloco interno decifrado: L (4) | DEFLATE bruto (RFC 1951) de L bytes | zeros. Descomprimir → texto em UTF-8.',
+  'Bloco interno decifrado: L (4) | DEFLATE bruto (RFC 1951) de L bytes | zeros. Descomprimir → texto em UTF-8. ' +
+    'Se o texto começar com "RELICARIO-ARQUIVOS 1", é um pacote de arquivos: cada seção "ARQUIVO tipo N nome" é seguida de N bytes (texto ou base64) e de uma quebra de linha.',
   'Versão em texto: linhas "NNN  dados  CC", dados em Base32 Crockford (alfabeto 0-9 A-Z sem I L O U) de até 20 bytes; ' +
     'CC = 10 bits baixos do CRC-32 de (seção | NNN em 2 bytes | bytes da linha), em 2 caracteres Base32 Crockford. ' +
     'Seção 1 = objeto de conteúdo; seção 2 = quadro da parte-chave.',

@@ -190,6 +190,14 @@ folhas cada parte terá. Se passar do limite, divida o conteúdo em mais de um R
 Dica: inclua no próprio texto uma explicação para quem for ler no futuro — o que é aquilo,
 para que serve, o que fazer com ele.
 
+**Arquivos (a partir da versão 1.1).** Em vez de (ou além de) digitar, toque em
+**"Adicionar arquivos"** e escolha um ou vários. O texto digitado vira uma **nota** que
+acompanha os arquivos. O limite é o mesmo (~8 KB comprimido): arquivos de texto (`.txt`,
+chaves, configurações) cabem bem; imagens, PDFs e outros binários só se forem minúsculos.
+As folhas avisam que o conteúdo contém arquivos e pedem o Relicário 1.1 ou posterior para
+baixá-los; versões anteriores mostram o pacote como texto (formato na seção 5.1 da
+[especificação](ESPECIFICACAO.md)).
+
 ### 5.3 Senhas
 
 Para cada senha (uma no modo simples, três no modo 2 de 3):
@@ -295,6 +303,10 @@ está errada.
 O texto aparece **oculto**, para proteger de quem olha por cima do ombro. Toque em
 **"Mostrar texto"** para revelá-lo. Ao terminar, toque em **"Fechar e limpar tudo"**.
 
+Se o Relicário guarda arquivos, aparece a lista deles, com **"Baixar"** em cada um e
+**"Baixar todos"** num `.zip`, além da nota, se houver. Os arquivos baixados ficam sem
+proteção na pasta de downloads: apague-os (e esvazie a lixeira) quando não precisar mais.
+
 ---
 
 ## 7. Onde e como guardar
@@ -398,11 +410,13 @@ folhas depende dela (veja o modelo de ameaça na especificação).
 
 - `v1/` — o Relicário publicado (gerado pelo build; não editar à mão).
 - `src/core/` — formato, criptografia, Shamir, Reed-Solomon, codificações, política de
-  senhas, coletor de leituras e autoteste. Sem dependência de DOM.
+  senhas, coletor de leituras, pacote de arquivos (`files.js`) e autoteste. Sem
+  dependência de DOM.
 - `src/ui/` — interface (criação, abertura, folhas impressas, câmera).
 - `src/index.html`, `src/styles.css` — esqueleto e estilo; o `build.mjs` embute tudo num
   único HTML e calcula a CSP com os hashes do script e do estilo.
-- `test/` — testes do núcleo, do coletor, da política de senhas e da câmera.
+- `test/` — testes do núcleo, do coletor, do pacote de arquivos, da política de senhas e
+  da câmera.
 - `scripts/` — e2e, benchmarks, testes de estresse e geração de vetores.
 - `scripts/gen-vectors.mjs` — gerou os vetores do formato v1. **Não regenere** sem mudar
   a versão do formato: papéis já impressos dependem deles.

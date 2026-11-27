@@ -3,12 +3,13 @@ import { MODE_SIMPLE, MODE_2OF3, CONTENT_HEADER_LEN, TAG_LEN, BLOCK_DATA_LEN, se
 import { toHex } from '../core/bytes.js';
 import { createRelicario, makeRandom, sizeInfo, MAX_COMPRESSED, normalizePassword } from '../core/crypto.js';
 import { evaluatePassword, generatePassphrase, MIN_LENGTH, PASSPHRASE_WORDS } from '../core/password.js';
-import { h, clear, append, SECRET_INPUT, debounce, nextFrame, download, formatDate, passwordField, resetApp } from './dom.js';
+import { buildBundle, textOrNull, safeName } from '../core/files.js';
+import { h, clear, append, SECRET_INPUT, debounce, nextFrame, download, formatDate, passwordField, resetApp, formatBytes } from './dom.js';
 import { buildPackets, defaultIncludeText } from './sheets.js';
 import { restoreView, sha256Hex } from './restore.js';
 
 export function createView({ onExit }) {
-  const state = { mode: null, text: '', passwords: [], confirms: [], names: [], entropy: '', created: null, tested: false };
+  const state = { mode: null, text: '', files: [], passwords: [], confirms: [], names: [], entropy: '', created: null, tested: false };
   const root = h('div', { class: 'create' });
   const steps = ['Modo', 'Texto', 'Senhas', 'Imprimir', 'Teste'];
 
@@ -34,31 +35,83 @@ export function createView({ onExit }) {
     );
   }
 
-  // ------------------------------------------------------------ 2. texto
+  // Sem arquivos, o conteúdo é o texto digitado; com arquivos, um pacote (o texto vira a nota).
+  const content = () => (state.files.length ? buildBundle({ note: state.text, files: state.files }) : state.text);
+
+  // ------------------------------------------------------------ 2. texto e arquivos
   function stepText() {
-    const area = h('textarea', { class: 'secret', rows: 12, maxlength: 100000, ...SECRET_INPUT, value: state.text, placeholder: 'Digite ou cole o texto a proteger.' });
+    const area = h('textarea', { class: 'secret', rows: 12, maxlength: 100000, ...SECRET_INPUT, value: state.text });
     const meter = h('div', { class: 'meter' }, h('div', { class: 'meter-fill' }));
     const info = h('p', { class: 'hint' });
+    const fileMsg = h('p', { class: 'hint', 'aria-live': 'polite' });
+    const list = h('ul', { class: 'file-list' });
+    const fileInput = h('input', { type: 'file', multiple: true, class: 'hidden', onchange: () => addFiles() });
     const next = h('button', { class: 'btn primary', onclick: () => { state.text = area.value; stepPasswords(); } }, 'Continuar');
+
+    async function addFiles() {
+      const chosen = [...fileInput.files];
+      fileInput.value = '';
+      const skipped = [];
+      for (const f of chosen) {
+        const total = state.files.reduce((t, x) => t + x.bytes.length, 0);
+        if (f.size > MAX_FILE_BYTES || total + f.size > MAX_FILE_BYTES) {
+          skipped.push(f.name);
+          continue;
+        }
+        state.files.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+      }
+      fileMsg.textContent = skipped.length
+        ? `Grande demais para um Relicário, não incluído: ${skipped.map(safeName).join(', ')}.`
+        : '';
+      fileMsg.className = skipped.length ? 'warn' : 'hint';
+      renderFiles();
+      update();
+    }
+
+    function renderFiles() {
+      append(clear(list), state.files.map((f, i) =>
+        h('li', null,
+          h('span', { class: 'file-name' }, safeName(f.name)),
+          h('span', { class: 'muted' }, ` · ${formatBytes(f.bytes.length)}${textOrNull(f.bytes) === null ? ' · binário' : ''} `),
+          h('button', { class: 'btn-link', type: 'button', onclick: () => { state.files.splice(i, 1); renderFiles(); update(); } }, 'remover'),
+        ),
+      ));
+      area.placeholder = state.files.length
+        ? 'Nota opcional que acompanha os arquivos (o que são, para que servem).'
+        : 'Digite ou cole o texto a proteger.';
+    }
+
     const update = () => {
-      const si = sizeInfo(area.value);
+      state.text = area.value;
+      const si = sizeInfo(content());
       const pct = Math.min(100, (si.compressed / MAX_COMPRESSED) * 100);
       meter.firstChild.style.width = `${pct}%`;
       meter.classList.toggle('over', !si.fits);
       const qrs = si.fits ? qrCount(si.bucket) : 0;
-      info.textContent = !area.value
-        ? 'O texto é comprimido antes de ser cifrado. Limite: cerca de 8 KB comprimidos.'
+      const empty = !area.value.trim() && !state.files.length;
+      info.textContent = empty
+        ? 'O conteúdo é comprimido antes de ser cifrado. Limite: cerca de 8 KB comprimidos.'
         : si.fits
           ? `Ocupação: ${Math.round(pct)}% · ${qrs} códigos de conteúdo (${sheetCount(qrs)} folha(s) por guardião).`
-          : 'Texto grande demais. Divida em mais de um Relicário.';
-      next.disabled = !area.value.trim() || !si.fits;
+          : state.files.length
+            ? 'Grande demais. Remova arquivos (imagens, PDFs e outros binários quase nunca cabem) ou divida em mais de um Relicário.'
+            : 'Texto grande demais. Divida em mais de um Relicário.';
+      next.disabled = empty || !si.fits;
     };
     area.addEventListener('input', debounce(update, 150));
     frame(1, 'O que você quer guardar?',
-      area, meter, info,
-      h('p', { class: 'hint' }, 'Dica: inclua no texto uma explicação para quem for ler no futuro (o que é, para que serve).'),
+      area,
+      h('div', { class: 'files' },
+        h('button', { class: 'btn small', type: 'button', onclick: () => fileInput.click() }, 'Adicionar arquivos'),
+        fileInput,
+        list,
+        fileMsg,
+      ),
+      meter, info,
+      h('p', { class: 'hint' }, 'Dica: inclua uma explicação para quem for ler no futuro (o que é, para que serve). Arquivos de texto (.txt, chaves, configurações) cabem bem; imagens, PDFs e outros binários só se forem minúsculos.'),
       h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { state.text = area.value; stepMode(); } }, '← Voltar'), next),
     );
+    renderFiles();
     update();
   }
 
@@ -186,14 +239,18 @@ export function createView({ onExit }) {
     await nextFrame();
     try {
       const random = await makeRandom(state.entropy);
+      const text = content();
       state.created = await createRelicario({
-        text: state.text,
+        text,
         mode: state.mode,
         passwords: state.passwords,
         random,
         onProgress: (d, t) => { prog.textContent = `Protegendo senha ${d} de ${t}…`; return nextFrame(); },
       });
-      state.textHash = await sha256Hex(state.text);
+      state.textHash = await sha256Hex(text);
+      state.hasFiles = state.files.length > 0;
+      for (const f of state.files) f.bytes.fill(0);
+      state.files = [];
       state.text = '';
       state.date = formatDate();
       state.includeText = defaultIncludeText(state.created);
@@ -215,7 +272,7 @@ export function createView({ onExit }) {
     const preview = h('div', { class: 'preview' });
     const textOpt = h('input', { type: 'checkbox', checked: state.includeText, onchange: () => { state.includeText = textOpt.checked; rebuild(); } });
     const rebuild = () => {
-      packets = buildPackets(c, { names: state.names, includeText: state.includeText, date: state.date });
+      packets = buildPackets(c, { names: state.names, includeText: state.includeText, date: state.date, hasFiles: state.hasFiles });
       append(clear(preview), packets.map((p) => h('div', { class: 'packet' }, h('h3', null, p.title, p.name ? ` · ${p.name}` : ''), p.sheets)));
       append(clear(actions), packets.map((p, i) =>
         h('div', { class: 'packet-actions' },
@@ -286,6 +343,9 @@ export function createView({ onExit }) {
   stepMode();
   return root;
 }
+
+// Leitura máxima por vez: muito acima do que cabe comprimido, só para não travar a tela.
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 function qrCount(bucket) {
   const k = Math.ceil((CONTENT_HEADER_LEN + bucket + TAG_LEN) / BLOCK_DATA_LEN);

@@ -2,7 +2,7 @@
 // lê pela interface (Fotos) e abre/testa com as senhas.
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const OUT = process.env.E2E_OUT || resolve('e2e-out');
@@ -23,7 +23,13 @@ async function newPage() {
   await page.waitForFunction(() => /OK|FALHOU/.test(document.getElementById('selftest').textContent), { timeout: 60000 });
   const st = await page.$eval('#selftest', (e) => e.textContent);
   if (!st.includes('OK')) throw new Error(`autoteste: ${st}`);
-  await page.evaluate(() => { window.print = () => {}; });
+  await page.evaluate(() => {
+    window.print = () => {};
+    // Guarda o que seria baixado, para conferir o conteúdo.
+    window.__downloads = [];
+    const orig = URL.createObjectURL;
+    URL.createObjectURL = (blob) => { window.__downloads.push(blob); return orig(blob); };
+  });
   return page;
 }
 
@@ -42,10 +48,14 @@ async function waitText(page, text, timeout = 120000) {
   }
 }
 
-async function create(page, mode, text) {
+async function create(page, mode, text, files = []) {
   await clickText(page, 'Guardar um segredo');
   await clickText(page, mode === 1 ? 'Senha única' : '2 de 3 guardiões');
   await page.type('textarea.secret', text);
+  if (files.length) {
+    await (await page.$('.files input[type=file]')).uploadFile(...files);
+    await page.waitForFunction((n) => document.querySelectorAll('.file-list li').length === n, { timeout: 10000 }, files.length);
+  }
   await clickText(page, 'Continuar');
   await page.waitForSelector("fieldset.pw-card", { timeout: 10000 }).catch(async () => { await page.screenshot({ path: `${OUT}/debug.png` }); console.log(problems); });
   const n = mode === 1 ? 1 : 3;
@@ -155,6 +165,48 @@ async function uploadPhotos(page, files) {
   await open.screenshot({ path: `${OUT}/2de3-aberto.png`, fullPage: true });
   await open.close();
   await page.close();
+}
+
+// ---------------------------------------------------------------- arquivos, aberto pelo .txt
+{
+  const page = await newPage();
+  const dir = `${OUT}/arquivos`;
+  mkdirSync(dir, { recursive: true });
+  const txtBytes = Buffer.from('chave mestra: 1234\nFIM\nação ✓\n');
+  const binBytes = Buffer.from(Array.from({ length: 200 }, (_, i) => (i * 37) & 0xff));
+  writeFileSync(`${dir}/notas.txt`, txtBytes);
+  writeFileSync(`${dir}/chave.bin`, binBytes);
+  const note = 'Para os herdeiros: a chave.bin abre o cofre.';
+  const [phrase] = await create(page, 1, note, [`${dir}/notas.txt`, `${dir}/chave.bin`]);
+  await printPdf(page, 'arquivos', 0);
+  const pdfText = execFileSync('pdftotext', [`${OUT}/arquivos-A4.pdf`, '-']).toString();
+  if (!pdfText.includes('Contém arquivos')) problems.push('arquivos: aviso de arquivos ausente na folha');
+  await page.evaluate(() => { window.__downloads = []; [...document.querySelectorAll('.packet-actions button')].find((b) => b.textContent === 'Baixar .txt').click(); });
+  const txt = await page.evaluate(() => window.__downloads[0].text());
+  writeFileSync(`${dir}/relicario.txt`, txt);
+  await page.close();
+
+  const open = await newPage();
+  await clickText(open, 'Abrir um Relicário');
+  await (await open.$('input[type=file][accept=".txt,text/plain"]')).uploadFile(`${dir}/relicario.txt`);
+  await waitText(open, 'Conteúdo: completo');
+  await open.type('.pw-form input.pw', phrase);
+  await clickText(open, 'Abrir');
+  await waitText(open, 'Conteúdo: 2 arquivo(s)');
+  await open.evaluate(() => { window.__downloads = []; });
+  await clickText(open, 'Baixar todos');
+  const zip = Buffer.from(await open.evaluate(async () => [...new Uint8Array(await window.__downloads[0].arrayBuffer())]));
+  writeFileSync(`${dir}/saida.zip`, zip);
+  rmSync(`${dir}/zip`, { recursive: true, force: true });
+  execFileSync('unzip', ['-q', `${dir}/saida.zip`, '-d', `${dir}/zip`]);
+  const okTxt = readFileSync(`${dir}/zip/notas.txt`).equals(txtBytes);
+  const okBin = readFileSync(`${dir}/zip/chave.bin`).equals(binBytes);
+  const shownNote = await open.$$eval('textarea.secret', (a) => a.map((e) => e.value));
+  if (!okTxt || !okBin) problems.push(`arquivos: zip difere (texto ${okTxt}, binário ${okBin})`);
+  else if (!shownNote.includes(note)) problems.push('arquivos: nota não exibida');
+  else console.log('arquivos: nota + texto + binário, aberto pelo .txt; zip idêntico aos originais');
+  await open.screenshot({ path: `${OUT}/arquivos-aberto.png`, fullPage: true });
+  await open.close();
 }
 
 await browser.close();

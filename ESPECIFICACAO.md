@@ -117,6 +117,42 @@ perde 8 bits contra ataque offline (16 bits no par). Aceito conscientemente.
 
 `set_id` é exibido como 8 caracteres Crockford Base32: `XXXX-XXXX`.
 
+### 5.1 Pacote de arquivos (Relicário 1.1 em diante)
+
+Para guardar vários arquivos, o `texto` do passo 1 é um **pacote**: um texto UTF-8 comum,
+cifrado exatamente como qualquer outro. O formato v1 (quadros, cifragem, paridade) não
+muda; leitores anteriores à 1.1 mostram o pacote como texto, e ele continua recuperável à
+mão.
+
+```
+RELICARIO-ARQUIVOS 1 · pacote de arquivos: abra com o Relicário 1.1 ou posterior para baixá-los
+NOTA <N>                          (opcional; só como primeira seção)
+<N bytes>
+ARQUIVO <texto|base64> <N> <nome>
+<N bytes>
+…
+FIM
+```
+
+- A 1ª linha começa com `RELICARIO-ARQUIVOS`, espaço e a versão do pacote (`1`); o resto
+  dela é comentário livre. Versão diferente de `1` → o leitor recusa e mostra como texto.
+- Cada seção é a linha de cabeçalho, **exatamente N bytes** (UTF-8) e um `\n`. Vale a
+  contagem, não o conteúdo: o arquivo pode conter linhas como `FIM`. `N` em decimal, sem
+  zeros à esquerda. Linhas terminam em `\n` (LF).
+- `texto`: os bytes do arquivo, sem alteração (o gerador usa quando o arquivo é UTF-8 válido
+  sem caracteres de controle além de tab, LF, CR e FF). `base64`: RFC 4648 com `=`, em
+  linhas de 76 caracteres separadas por `\n` (contadas em N).
+- `nome`: até o fim da linha. O leitor o **saneia** antes de gravar: remove caracteres de
+  controle e de direção de texto, troca `/ \ : * ? " < > |` por `_`, tira pontos e espaços
+  finais, prefixa nomes reservados do Windows (`CON`, `NUL`, `COM1`…), limita a 120
+  caracteres e desfaz repetições (`a (2).txt`).
+- Depois de `FIM\n` não pode haver nada; pacote sem arquivos é inválido. Pacote malformado
+  é mostrado como texto, com aviso.
+- O pacote não guarda datas nem permissões. O limite de tamanho é o mesmo do texto (~8 KB
+  comprimido): arquivos de texto cabem bem; binários só se forem minúsculos.
+- Folhas de um pacote trazem a linha “Contém arquivos: para baixá-los, use o Relicário 1.1
+  ou posterior.” (revela que há arquivos, não quantos nem quais).
+
 ---
 
 ## 6. Partes-chave

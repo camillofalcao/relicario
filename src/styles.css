@@ -104,6 +104,10 @@ textarea, input.pw, input.name {
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
 }
 textarea.secret, textarea.typed { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.95rem; }
+.files { margin: 8px 0 12px; }
+.file-list { list-style: none; padding: 0; margin: 8px 0; }
+.file-list li { padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.file-name { font-weight: 600; }
 textarea.blurred { filter: blur(6px); user-select: none; }
 .field { display: block; margin: 10px 0; }
 .field > span { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; }

@@ -4,7 +4,9 @@ import { Collector } from '../core/collector.js';
 import { MODE_SIMPLE } from '../core/format.js';
 import { toHex, utf8, wipe } from '../core/bytes.js';
 import { unlockParts, decryptWithSecrets, openRelicario, PasswordError, DecryptError, LimitError } from '../core/crypto.js';
-import { h, append, clear, SECRET_INPUT, nextFrame, passwordField, resetApp } from './dom.js';
+import { parseBundle, BundleError } from '../core/files.js';
+import { zipSync } from 'fflate';
+import { h, append, clear, SECRET_INPUT, nextFrame, passwordField, resetApp, download, formatBytes } from './dom.js';
 import { cameraAvailable, startCamera, scanFile } from './scanner.js';
 
 export async function sha256Hex(text) {
@@ -231,7 +233,7 @@ export function restoreView({ test = null, onExit }) {
         return nextFrame();
       };
       if (test) await runTest(s, entries, progress);
-      else showText(await openRelicario(s.objects, entries.slice(0, s.need), progress));
+      else showContent(await openRelicario(s.objects, entries.slice(0, s.need), progress), s.label);
     } catch (e) {
       if (e instanceof PasswordError) {
         say(e.wrongParts[0] === 0 ? 'Senha incorreta. Confira maiúsculas, acentos e espaços.' : `Senha incorreta na(s) parte(s) ${e.wrongParts.join(', ')}. Confira maiúsculas, acentos e espaços.`, 'error');
@@ -283,19 +285,58 @@ export function restoreView({ test = null, onExit }) {
     return btn;
   }
 
-  function showText(text) {
-    say('Aberto com sucesso.', 'ok');
+  // Texto oculto até o toque, com botões de mostrar e copiar.
+  function hiddenText(text) {
     const area = h('textarea', { class: 'secret blurred', readonly: true, rows: Math.min(20, text.split('\n').length + 2), ...SECRET_INPUT, value: text });
     const toggle = h('button', { class: 'btn', onclick: () => { area.classList.toggle('blurred'); toggle.textContent = area.classList.contains('blurred') ? 'Mostrar texto' : 'Ocultar texto'; } }, 'Mostrar texto');
+    return [area, h('div', { class: 'row' }, toggle, copyButton(text))];
+  }
+
+  function showContent(text, label) {
+    let bundle = null;
+    let problem = null;
+    try {
+      bundle = parseBundle(text);
+    } catch (e) {
+      if (!(e instanceof BundleError)) throw e;
+      problem = e.message;
+    }
+    say('Aberto com sucesso.', 'ok');
+    const close = h('div', { class: 'row' }, h('button', { class: 'btn', onclick: resetApp }, 'Fechar e limpar tudo'));
+    if (!bundle) {
+      append(clear(result),
+        h('h3', null, 'Conteúdo'),
+        problem ? h('p', { class: 'warn' }, `${problem} Mostrando o conteúdo como texto.`) : null,
+        h('p', { class: 'hint' }, 'O texto está oculto para proteger de quem olha por cima do ombro.'),
+        hiddenText(text),
+        close,
+      );
+      return;
+    }
+    const { note, files } = bundle;
+    const zipName = `relicario-${label}.zip`;
+    const saveAll = () => {
+      const zip = zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 6 });
+      download(zipName, zip, 'application/zip');
+    };
     append(clear(result),
-      h('h3', null, 'Conteúdo'),
-      h('p', { class: 'hint' }, 'O texto está oculto para proteger de quem olha por cima do ombro.'),
-      area,
-      h('div', { class: 'row' },
-        toggle,
-        copyButton(text),
-        h('button', { class: 'btn', onclick: resetApp }, 'Fechar e limpar tudo'),
+      h('h3', null, `Conteúdo: ${files.length} arquivo(s)`),
+      h('ul', { class: 'file-list' }, files.map((f) =>
+        h('li', null,
+          h('span', { class: 'file-name' }, f.name),
+          h('span', { class: 'muted' }, ` · ${formatBytes(f.bytes.length)} `),
+          h('button', { class: 'btn small', onclick: () => download(f.name, f.bytes, 'application/octet-stream') }, 'Baixar'),
+        ),
+      )),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: saveAll }, `Baixar todos (${zipName})`)),
+      h('p', { class: 'hint' }, 'Os arquivos baixados ficam sem proteção na pasta de downloads (e no .zip). Apague-os, e esvazie a lixeira, quando não precisar mais deles.'),
+      note ? [h('h3', null, 'Nota'), h('p', { class: 'hint' }, 'A nota está oculta para proteger de quem olha por cima do ombro.'), hiddenText(note)] : null,
+      h('details', { class: 'extra' },
+        h('summary', null, 'Ver o pacote como texto'),
+        h('p', { class: 'hint' }, 'É assim que o conteúdo aparece em versões antigas do Relicário. O formato está descrito na especificação.'),
+        hiddenText(text),
       ),
+      close,
     );
   }
 

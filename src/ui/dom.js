@@ -40,8 +40,8 @@ export function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 }
 
-export function download(filename, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+export function download(filename, data, type = 'text/plain;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([data], { type }));
   const a = h('a', { href: url, download: filename });
   document.body.append(a);
   a.click();
@@ -78,4 +78,10 @@ export function passwordField({ label, value = '', onInput, onEnter }) {
   } }, 'mostrar');
   const el = h('label', { class: 'field' }, h('span', null, label), h('div', { class: 'pw-row' }, input, toggle), shown);
   return { el, input, setValue: (v) => { input.value = v; sync(); } };
+}
+
+export function formatBytes(n) {
+  if (n < 1024) return `${n} bytes`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1).replace('.', ',')} KB`;
+  return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 }

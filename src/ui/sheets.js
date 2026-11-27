@@ -3,7 +3,7 @@ import * as base45 from '../core/base45.js';
 import { MODE_SIMPLE, SECTION_CONTENT, SECTION_KEY, QRS_PER_SHEET, sheetCount, toTextLines, setIdLabel, parseFrame } from '../core/format.js';
 import { h, append } from './dom.js';
 import { qrSvg } from './qr.js';
-import { instructions, SPEC_TITLE, SPEC_LINES, WARNING_ONLINE, WARNING_PASSWORD, HOSTED_URL } from './texts.js';
+import { instructions, FILES_NOTICE, SPEC_TITLE, SPEC_LINES, WARNING_ONLINE, WARNING_PASSWORD, HOSTED_URL } from './texts.js';
 
 const CONTENT_MODULE_MM = 0.6;
 const KEY_MODULE_MM = 0.8;
@@ -22,7 +22,7 @@ function chunk(arr, size) {
 }
 
 // Um pacote por guardião (ou um só, no modo simples).
-export function buildPackets(created, { names = [], includeText, includeSpec = true, date }) {
+export function buildPackets(created, { names = [], includeText, includeSpec = true, date, hasFiles = false }) {
   const label = setIdLabel(created.setId);
   const blockTexts = created.blockFrames.map(base45.encode);
   const k = parseFrame(created.blockFrames[0]).k;
@@ -61,6 +61,7 @@ export function buildPackets(created, { names = [], includeText, includeSpec = t
               h('p', null, instr.intro),
               h('ol', null, instr.steps.map((s) => h('li', null, s))),
               h('p', { class: 'sh-small' }, `Conteúdo: ${blockTexts.length} códigos; ${k === 1 ? 'basta 1 qualquer' : `bastam ${k} quaisquer`}.`),
+              hasFiles ? h('p', { class: 'sh-small' }, FILES_NOTICE) : null,
             ),
           ),
         );
@@ -111,6 +112,7 @@ export function buildPackets(created, { names = [], includeText, includeSpec = t
       instr.intro,
       ...instr.steps.map((s, n) => `${n + 1}. ${s}`),
       'Também é possível abrir este arquivo diretamente no Relicário (opção “Arquivo .txt”).',
+      ...(hasFiles ? [FILES_NOTICE] : []),
       '',
       WARNING_PASSWORD,
       WARNING_ONLINE,
